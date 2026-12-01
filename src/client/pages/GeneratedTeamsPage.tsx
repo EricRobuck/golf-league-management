@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { addLeagueDayPlayer, getLeagueDay, getPlayers, patchPlayer, updateLeagueDayTeams } from '../api';
 import { LeagueDay, Player, SelectedPlayer, Team } from '../types';
-import { adjustTargets } from '../utils/targetAdjustment';
+import { applyTargetAdjustments, withLatestScores } from '../utils/scoreSave';
 import { isActivePlayer, playerLabel } from '../utils/playerName';
 import { planLateEntry } from '../utils/lateEntry';
 import { useCurrentPlayer } from '../context/CurrentPlayerContext';
@@ -58,6 +58,10 @@ export default function GeneratedTeamsPage() {
   const [pointsPlayerId, setPointsPlayerId] = useState('');
   const [escortPlayerId, setEscortPlayerId] = useState('');
   const [addingPointsPlayer, setAddingPointsPlayer] = useState(false);
+  // `${playerId}|frontScore` / `|backScore` for score boxes the admin has typed
+  // in since the last save — those win over whatever is on the server.
+  const [editedScores, setEditedScores] = useState<Set<string>>(new Set());
+  const isEdited = (playerId: string, field: 'frontScore' | 'backScore') => editedScores.has(`${playerId}|${field}`);
 
   useEffect(() => {
     if (!id) return;
@@ -95,8 +99,14 @@ export default function GeneratedTeamsPage() {
     setAddingLateGolferId(playerId);
     setError(null);
     try {
+      const freshDay = await getLeagueDay(id);
       const updatedSelectedPlayers = await addLeagueDayPlayer(id, playerId);
-      const normalized = normalizeTeams(plan.teams);
+      // Re-plan on top of scores saved from phones since this page loaded.
+      const freshPlan = planLateEntry(withLatestScores(teams, freshDay.teams, isEdited), {
+        playerId,
+        selectionOrder: nextSelectionOrder,
+      });
+      const normalized = normalizeTeams(freshPlan.teams);
       await updateLeagueDayTeams(id, normalized, currentPlayer?.isAdmin ?? false);
       setLeagueDay((current) =>
         current ? { ...current, selectedPlayers: updatedSelectedPlayers, teams: normalized } : current
@@ -147,9 +157,10 @@ export default function GeneratedTeamsPage() {
     setAddingPointsPlayer(true);
     setError(null);
     try {
+      const freshDay = await getLeagueDay(id);
       const updatedSelectedPlayers = await addLeagueDayPlayer(id, pointsPlayerId);
       const nextSelectionOrder = leagueDay.selectedPlayers.length + 1;
-      const updatedTeams = teams.map((team) => {
+      const updatedTeams = withLatestScores(teams, freshDay.teams, isEdited).map((team) => {
         if (team.teamNumber !== escort.teamNumber) return team;
         return {
           ...team,
@@ -199,6 +210,7 @@ export default function GeneratedTeamsPage() {
     const team = { ...updatedTeams[teamIndex], players: [...updatedTeams[teamIndex].players] };
     const entry = { ...team.players[playerIndex], [field]: value === '' ? undefined : Number(value) };
     team.players[playerIndex] = entry;
+    setEditedScores((current) => new Set(current).add(`${entry.playerId}|${field}`));
     updatedTeams[teamIndex] = team;
     updateLocalTeams(updatedTeams, team.teamNumber);
   };
@@ -220,37 +232,49 @@ export default function GeneratedTeamsPage() {
     setSavingTeam(teamNumber);
     setError(null);
     try {
-      const targetPatches: Promise<Player>[] = [];
-      const normalized = normalizeTeams(teams).map((team) => {
-        if (team.teamNumber !== teamNumber) return team;
-        return {
-          ...team,
-          players: team.players.map((entry) => {
-            const player = findPlayer(players, entry.playerId);
-            if (!player || entry.frontScore === undefined || entry.backScore === undefined || entry.targetAdjusted) {
-              return entry;
+      // Golfers may have saved from their phones since this page loaded, so
+      // start from the server's current round and targets (utils/scoreSave.ts).
+      // This team keeps the admin's layout; a score box the admin typed in
+      // wins, every other score comes from the fresh copy. Other teams are
+      // written back exactly as the server has them.
+      const [freshDay, freshPlayers] = await Promise.all([getLeagueDay(id), getPlayers()]);
+      const [merged] = withLatestScores([targetTeam], freshDay.teams, isEdited);
+      const { team: savedTeam, patches } = applyTargetAdjustments(merged, freshPlayers);
+      if (!freshDay.teams.some((team) => team.teamNumber === teamNumber)) {
+        throw new Error('missing team');
+      }
+      const updatedTeams = freshDay.teams.map((team) => (team.teamNumber === teamNumber ? savedTeam : team));
+
+      await updateLeagueDayTeams(id, updatedTeams, currentPlayer?.isAdmin ?? false);
+      await Promise.all(patches.map(({ playerId, ...patch }) => patchPlayer(playerId, patch)));
+
+      // Show the fresh copy, but keep unsaved edits on any other team.
+      setLeagueDay((current) =>
+        current
+          ? {
+              ...freshDay,
+              teams: updatedTeams.map((team) =>
+                team.teamNumber !== teamNumber && dirtyTeams.has(team.teamNumber)
+                  ? current.teams.find((t) => t.teamNumber === team.teamNumber) ?? team
+                  : team
+              ),
             }
-            const { frontTarget, backTarget } = adjustTargets(player, entry.frontScore, entry.backScore);
-            const patch: Partial<Player> = {};
-            if (frontTarget !== player.frontTarget) patch.frontTarget = frontTarget;
-            if (backTarget !== player.backTarget) patch.backTarget = backTarget;
-            if (Object.keys(patch).length > 0) {
-              targetPatches.push(patchPlayer(entry.playerId, patch));
-            }
-            return {
-              ...entry,
-              targetAdjusted: true,
-              frontTargetAtSave: player.frontTarget,
-              backTargetAtSave: player.backTarget,
-            };
-          }),
-        };
+          : current
+      );
+      setPlayers(
+        freshPlayers.map((player) => {
+          const patch = patches.find((p) => p.playerId === player.id);
+          return patch ? { ...player, ...patch } : player;
+        })
+      );
+      setEditedScores((current) => {
+        const next = new Set(current);
+        for (const entry of targetTeam.players) {
+          next.delete(`${entry.playerId}|frontScore`);
+          next.delete(`${entry.playerId}|backScore`);
+        }
+        return next;
       });
-
-      await updateLeagueDayTeams(id, normalized, currentPlayer?.isAdmin ?? false);
-      await Promise.all(targetPatches);
-
-      setLeagueDay((current) => (current ? { ...current, teams: normalized } : current));
       setDirtyTeams((current) => {
         const next = new Set(current);
         next.delete(teamNumber);
@@ -294,15 +318,16 @@ export default function GeneratedTeamsPage() {
       return;
     }
 
-    const updatedTeams = teams.map((team) => ({ ...team, players: [...team.players] }));
-    const entryA = updatedTeams[locA.ti].players[locA.pi];
-    const entryB = updatedTeams[locB.ti].players[locB.pi];
-    updatedTeams[locA.ti].players[locA.pi] = entryB;
-    updatedTeams[locB.ti].players[locB.pi] = entryA;
-
     setSwapping(true);
     setError(null);
     try {
+      // Carry over scores saved from phones since this page loaded.
+      const freshDay = await getLeagueDay(id);
+      const updatedTeams = withLatestScores(teams, freshDay.teams, isEdited).map((team) => ({ ...team, players: [...team.players] }));
+      const entryA = updatedTeams[locA.ti].players[locA.pi];
+      const entryB = updatedTeams[locB.ti].players[locB.pi];
+      updatedTeams[locA.ti].players[locA.pi] = entryB;
+      updatedTeams[locB.ti].players[locB.pi] = entryA;
       const normalized = normalizeTeams(updatedTeams);
       await updateLeagueDayTeams(id, normalized, currentPlayer?.isAdmin ?? false);
       setLeagueDay((current) => (current ? { ...current, teams: normalized } : current));

@@ -26,6 +26,57 @@ function makeEntry(playerId: string, overrides: Partial<SelectedPlayer> = {}): S
   return { playerId, selectionOrder: 1, ...overrides };
 }
 
+describe('teammates never end up more than $1 apart', () => {
+  // 9 golfers: team 1 (4 golfers) wins front, back, total AND closest-to-pin.
+  // Category pots are $9 each ($27) plus $9 CTP = $36 → $9 apiece. Splitting
+  // CTP separately used to give the top golfer the leftover dollar twice
+  // ($7 + $3 = $10) while the bottom golfer got $6 + $2 = $8.
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+  const players = ids.map((id) => makePlayer(id, 10, 10));
+  const winners: Team = {
+    teamNumber: 1,
+    players: [
+      makeEntry('a', { frontScore: 15, backScore: 15, frontTargetAtSave: 10, backTargetAtSave: 10 }),
+      makeEntry('b', { frontScore: 14, backScore: 14, frontTargetAtSave: 10, backTargetAtSave: 10 }),
+      makeEntry('c', { frontScore: 13, backScore: 13, frontTargetAtSave: 10, backTargetAtSave: 10 }),
+      makeEntry('d', { frontScore: 12, backScore: 12, frontTargetAtSave: 10, backTargetAtSave: 10 }),
+    ],
+  };
+  const losers: Team = {
+    teamNumber: 2,
+    players: ['e', 'f', 'g', 'h', 'i'].map((id) =>
+      makeEntry(id, { frontScore: 8, backScore: 8, frontTargetAtSave: 10, backTargetAtSave: 10 })
+    ),
+  };
+
+  it('pools closest-to-pin with the category winnings before splitting', () => {
+    const rows = computeMoneyList([winners, losers], players, { frontWinningTeam: 1, backWinningTeam: 1 });
+    const amounts = rows.map((row) => row.amount);
+    expect(amounts.reduce((sum, value) => sum + value, 0)).toBe(36);
+    expect(Math.max(...amounts) - Math.min(...amounts)).toBeLessThanOrEqual(1);
+  });
+
+  it('stays within $1 for every combination of category and CTP wins', () => {
+    for (const front of [1, 2]) {
+      for (const ctpFront of [undefined, 1, 2]) {
+        for (const ctpBack of [undefined, 1, 2]) {
+          const frontScore = front === 1 ? 15 : 5;
+          const team1: Team = {
+            ...winners,
+            players: winners.players.map((entry) => ({ ...entry, frontScore: frontScore + (entry.backScore! - 12) })),
+          };
+          const rows = computeMoneyList([team1, losers], players, { frontWinningTeam: ctpFront, backWinningTeam: ctpBack });
+          for (const team of [team1, losers]) {
+            const amounts = team.players.map((entry) => rows.find((row) => row.playerId === entry.playerId)?.amount ?? 0);
+            if (amounts.every((amount) => amount === 0)) continue;
+            expect(Math.max(...amounts) - Math.min(...amounts)).toBeLessThanOrEqual(1);
+          }
+        }
+      }
+    }
+  });
+});
+
 describe('playing-for-points exclusion in money.ts', () => {
   const counted1 = makePlayer('p1', 10, 10);
   const counted2 = makePlayer('p2', 10, 10);

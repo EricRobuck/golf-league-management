@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getLeagueDay, patchPlayer, updateLeagueDayTeams } from '../api';
+import { getLeagueDay, getPlayers, patchPlayer, updateLeagueDayTeams } from '../api';
 import { useCurrentPlayer } from '../context/CurrentPlayerContext';
 import { useAdminUnlock } from '../context/AdminUnlockContext';
-import { LeagueDay, Player, SelectedPlayer, Team } from '../types';
-import { adjustTargets } from '../utils/targetAdjustment';
+import { LeagueDay, SelectedPlayer, Team } from '../types';
+import { applyTargetAdjustments } from '../utils/scoreSave';
 import { playerLabel } from '../utils/playerName';
 
 export default function EnterScoresPage() {
@@ -81,35 +81,33 @@ export default function EnterScoresPage() {
     setSaving(true);
     setError(null);
     try {
-      const targetPatches: Promise<Player>[] = [];
-      const updatedTeams: Team[] = leagueDay.teams.map((team) => {
-        if (team.teamNumber !== myTeam.teamNumber) return team;
-        return {
-          ...team,
-          players: team.players.map((entry) => {
-            const front = parsed[entry.playerId]?.front;
-            const back = parsed[entry.playerId]?.back;
-            const nextEntry: SelectedPlayer = { ...entry, frontScore: front, backScore: back };
-            const player = players.find((p) => p.id === entry.playerId);
-            if (!player || front === undefined || back === undefined || entry.targetAdjusted) {
-              return nextEntry;
-            }
-            const { frontTarget, backTarget } = adjustTargets(player, front, back);
-            const patch: Partial<Player> = {};
-            if (frontTarget !== player.frontTarget) patch.frontTarget = frontTarget;
-            if (backTarget !== player.backTarget) patch.backTarget = backTarget;
-            if (Object.keys(patch).length > 0) {
-              targetPatches.push(patchPlayer(entry.playerId, patch));
-            }
-            nextEntry.targetAdjusted = true;
-            nextEntry.frontTargetAtSave = player.frontTarget;
-            nextEntry.backTargetAtSave = player.backTarget;
-            return nextEntry;
-          }),
-        };
-      });
+      // Start from the round and targets as they are right now, not as they
+      // were when this page opened — see utils/scoreSave.ts.
+      const [freshDay, freshPlayers] = await Promise.all([getLeagueDay(id), getPlayers()]);
+      const freshTeam = freshDay.teams.find((team) => team.players.some((entry) => entry.playerId === currentPlayer?.id));
+      if (!freshTeam) {
+        setLeagueDay(freshDay);
+        setError('Your team changed since this page was opened. Check the scores and save again.');
+        return;
+      }
+      if (!isAdmin && freshTeam.players.some((entry) => entry.targetAdjusted)) {
+        setLeagueDay(freshDay);
+        setError('Scores have already been saved for this team. Ask an admin to make changes.');
+        return;
+      }
+
+      const withScores: Team = {
+        ...freshTeam,
+        players: freshTeam.players.map((entry): SelectedPlayer => {
+          const typed = parsed[entry.playerId];
+          return typed ? { ...entry, frontScore: typed.front, backScore: typed.back } : entry;
+        }),
+      };
+      const { team: savedTeam, patches } = applyTargetAdjustments(withScores, freshPlayers);
+      const updatedTeams: Team[] = freshDay.teams.map((team) => (team.teamNumber === savedTeam.teamNumber ? savedTeam : team));
+
       await updateLeagueDayTeams(id, updatedTeams, isAdmin);
-      await Promise.all(targetPatches);
+      await Promise.all(patches.map(({ playerId, ...patch }) => patchPlayer(playerId, patch)));
 
       navigate('/profile');
     } catch (err: any) {
