@@ -16,6 +16,10 @@ export type Player = {
   isAdmin: boolean;
   status?: MemberStatus;
   league?: PlayerLeague;
+  // Set when an admin deletes a golfer who has already played in a round.
+  // They drop off the roster and every pick list, but stay in the database so
+  // past rounds keep their names, scores and payouts unchanged.
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };

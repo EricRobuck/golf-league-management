@@ -12,6 +12,9 @@ export type Player = {
   isAdmin: boolean;
   status?: MemberStatus;
   league?: PlayerLeague;
+  // Set when an admin deleted this golfer after they'd already played a round;
+  // kept only so past rounds still show them. Hide from rosters and pick lists.
+  deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };

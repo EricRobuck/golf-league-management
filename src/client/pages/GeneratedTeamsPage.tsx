@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { addLeagueDayPlayer, getLeagueDay, getPlayers, patchPlayer, updateLeagueDayTeams } from '../api';
 import { LeagueDay, Player, SelectedPlayer, Team } from '../types';
 import { adjustTargets } from '../utils/targetAdjustment';
-import { playerLabel } from '../utils/playerName';
+import { isActivePlayer, playerLabel } from '../utils/playerName';
 import { planLateEntry } from '../utils/lateEntry';
 import { useCurrentPlayer } from '../context/CurrentPlayerContext';
 import DailyMessageEditor from '../components/DailyMessageEditor';
@@ -75,6 +75,7 @@ export default function GeneratedTeamsPage() {
   const availableForLateEntry = useMemo(() => {
     const query = lateGolferSearch.trim().toLowerCase();
     return players
+      .filter(isActivePlayer)
       .filter((player) => !selectedPlayers.some((entry) => entry.playerId === player.id))
       .filter((player) => !query || playerLabel(player).toLowerCase().includes(query))
       .sort((a, b) => playerLabel(a).localeCompare(playerLabel(b)));

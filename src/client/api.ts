@@ -31,6 +31,13 @@ export async function patchPlayer(id: string, payload: Partial<Player>) {
   return response.data;
 }
 
+// 'deleted' = removed outright (never played); 'archived' = hidden from the
+// roster but kept so past rounds still show their scores.
+export async function deletePlayer(id: string) {
+  const response = await api.delete<{ removed: 'deleted' | 'archived' }>(`/players/${id}`);
+  return response.data;
+}
+
 export async function getLeagueDays() {
   const response = await api.get<LeagueDay[]>('/league-days');
   return response.data;

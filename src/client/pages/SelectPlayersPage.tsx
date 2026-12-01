@@ -10,7 +10,7 @@ import {
   updateLeagueDayTeams,
 } from '../api';
 import { LeagueDay, Player } from '../types';
-import { playerLabel } from '../utils/playerName';
+import { isActivePlayer, playerLabel } from '../utils/playerName';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useCurrentPlayer } from '../context/CurrentPlayerContext';
 import { planLateEntry } from '../utils/lateEntry';
@@ -45,6 +45,7 @@ export default function SelectPlayersPage() {
   const availablePlayers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return players
+      .filter(isActivePlayer)
       .filter((player) => !leagueDay?.selectedPlayers.some((entry) => entry.playerId === player.id))
       .filter((player) => !query || playerLabel(player).toLowerCase().includes(query))
       .sort((a, b) => playerLabel(a).localeCompare(playerLabel(b)));

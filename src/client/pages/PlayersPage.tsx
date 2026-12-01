@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { useCurrentPlayer } from '../context/CurrentPlayerContext';
 import { useAdminUnlock } from '../context/AdminUnlockContext';
 import AdminPasswordGate from '../components/AdminPasswordGate';
-import { playerLabel } from '../utils/playerName';
+import { isActivePlayer, playerLabel } from '../utils/playerName';
 
 type SortKey = 'name' | 'frontTarget' | 'backTarget' | 'total' | 'status' | 'league' | 'isAdmin';
 type SortDirection = 'asc' | 'desc';
@@ -56,7 +56,7 @@ export default function PlayersPage() {
 
   useEffect(() => {
     getPlayers()
-      .then(setPlayers)
+      .then((result) => setPlayers(result.filter(isActivePlayer)))
       .catch(() => setError('Unable to load players.'));
   }, []);
 

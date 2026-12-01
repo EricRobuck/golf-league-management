@@ -23,6 +23,7 @@ db.exec(`
     isAdmin INTEGER NOT NULL DEFAULT 0,
     status TEXT,
     league TEXT,
+    deletedAt TEXT,
     createdAt TEXT NOT NULL,
     updatedAt TEXT NOT NULL
   );
@@ -64,6 +65,9 @@ if (!playerColumns.some((column) => column.name === 'status')) {
 if (!playerColumns.some((column) => column.name === 'league')) {
   db.exec('ALTER TABLE players ADD COLUMN league TEXT');
   db.exec("UPDATE players SET league = 'Locker Room' WHERE league IS NULL");
+}
+if (!playerColumns.some((column) => column.name === 'deletedAt')) {
+  db.exec('ALTER TABLE players ADD COLUMN deletedAt TEXT');
 }
 
 const leagueDayColumns = db.prepare('PRAGMA table_info(league_days)').all() as { name: string }[];

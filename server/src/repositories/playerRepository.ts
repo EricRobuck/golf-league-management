@@ -7,6 +7,7 @@ export interface PlayerRepository {
   create(player: Player): Promise<Player>;
   update(id: string, player: Partial<Player>): Promise<Player | null>;
   delete(id: string): Promise<void>;
+  softDelete(id: string): Promise<void>;
 }
 
 type PlayerRow = Omit<Player, 'isAdmin'> & { isAdmin: number };
@@ -72,5 +73,10 @@ export class SqlitePlayerRepository implements PlayerRepository {
 
   async delete(id: string): Promise<void> {
     db.prepare('DELETE FROM players WHERE id = ?').run(id);
+  }
+
+  async softDelete(id: string): Promise<void> {
+    const now = new Date().toISOString();
+    db.prepare('UPDATE players SET deletedAt = ?, updatedAt = ? WHERE id = ?').run(now, now, id);
   }
 }

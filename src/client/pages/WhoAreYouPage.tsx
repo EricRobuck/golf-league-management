@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCurrentPlayer } from '../context/CurrentPlayerContext';
-import { playerLabel } from '../utils/playerName';
+import { isActivePlayer, playerLabel } from '../utils/playerName';
 
 export default function WhoAreYouPage() {
   const { players, ranks, loading, error, selectPlayer } = useCurrentPlayer();
@@ -16,6 +16,7 @@ export default function WhoAreYouPage() {
   const filteredPlayers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return players
+      .filter(isActivePlayer)
       .filter((player) => !query || playerLabel(player).toLowerCase().includes(query))
       .sort((a, b) => playerLabel(a).localeCompare(playerLabel(b)));
   }, [players, search]);

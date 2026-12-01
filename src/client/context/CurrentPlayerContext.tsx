@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { getPlayers } from '../api';
 import { Player } from '../types';
+import { isActivePlayer } from '../utils/playerName';
 
 const STORAGE_KEY = 'golf-current-player-id';
 
@@ -62,8 +63,10 @@ export function CurrentPlayerProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const currentPlayer = players.find((player) => player.id === currentPlayerId) ?? null;
-  const ranks = useMemo(() => computeRanks(players), [players]);
+  // A golfer who was deleted is signed out (the effect below clears them once
+  // they no longer match) and drops out of the rankings.
+  const currentPlayer = players.find((player) => player.id === currentPlayerId && isActivePlayer(player)) ?? null;
+  const ranks = useMemo(() => computeRanks(players.filter(isActivePlayer)), [players]);
   const currentPlayerRank = currentPlayer ? ranks.get(currentPlayer.id) ?? null : null;
 
   useEffect(() => {

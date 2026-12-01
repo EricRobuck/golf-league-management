@@ -1,10 +1,14 @@
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { SqlitePlayerRepository } from '../repositories/playerRepository';
+import { SqliteLeagueDayRepository } from '../repositories/leagueDayRepository';
+import { SqliteExceptionListRepository } from '../repositories/exceptionListRepository';
 import { MEMBER_STATUSES, PLAYER_LEAGUES, Player } from '../types/models';
 
 const router = express.Router();
 const repository = new SqlitePlayerRepository();
+const leagueDayRepository = new SqliteLeagueDayRepository();
+const exceptionListRepository = new SqliteExceptionListRepository();
 
 function isValidTarget(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
@@ -64,7 +68,7 @@ router.post('/', async (req, res, next) => {
 
     const players = await repository.getAll();
     const duplicate = players.find(
-      (player) => player.firstName === payload.firstName && player.lastName === payload.lastName
+      (player) => !player.deletedAt && player.firstName === payload.firstName && player.lastName === payload.lastName
     );
     if (duplicate) {
       return res.status(409).json({ message: 'A golfer with the same name already exists.' });
@@ -150,10 +154,39 @@ router.patch('/:id', async (req, res, next) => {
   }
 });
 
+// A golfer who has never been on a team is removed outright. One who has
+// played is soft-deleted instead: erasing them would drop their scores out of
+// old team totals and could change who won (and was paid) in past rounds.
+// Either way they come off any round still being signed up (no teams yet)
+// and off the exception list.
 router.delete('/:id', async (req, res, next) => {
   try {
-    await repository.delete(req.params.id);
-    res.status(204).end();
+    const player = await repository.getById(req.params.id);
+    if (!player || player.deletedAt) {
+      return res.status(404).json({ message: 'Player not found.' });
+    }
+
+    let hasPlayed = false;
+    for (const day of await leagueDayRepository.getAll()) {
+      if (day.teams.some((team) => team.players.some((entry) => entry.playerId === player.id))) {
+        hasPlayed = true;
+        continue;
+      }
+      if (day.teams.length === 0 && day.selectedPlayers.some((entry) => entry.playerId === player.id)) {
+        await leagueDayRepository.update(day.id, {
+          selectedPlayers: day.selectedPlayers.filter((entry) => entry.playerId !== player.id),
+        });
+      }
+    }
+
+    await exceptionListRepository.remove(player.id);
+
+    if (hasPlayed) {
+      await repository.softDelete(player.id);
+      return res.json({ removed: 'archived' });
+    }
+    await repository.delete(player.id);
+    res.json({ removed: 'deleted' });
   } catch (error) {
     next(error);
   }

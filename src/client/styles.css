@@ -404,6 +404,21 @@ main {
   background: #fbd5d2;
 }
 
+.button.danger {
+  background: var(--color-danger);
+  color: #fff;
+}
+
+.button.danger:hover {
+  background: var(--color-danger-dark);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .button-icon.secondary {
   background: #57626f;
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getLeagueDays, getPlayers } from '../api';
 import { LeagueDay, Player } from '../types';
 import { computeMoneyList, formatMoney, isRoundComplete } from '../utils/money';
-import { playerLabel } from '../utils/playerName';
+import { isActivePlayer, playerLabel } from '../utils/playerName';
 
 type SortKey = 'name' | 'roundsPlayed' | 'moneyWon' | 'avgScore';
 type SortDirection = 'asc' | 'desc';
@@ -89,6 +89,7 @@ export default function LeaderboardPage() {
     }
 
     return players
+      .filter(isActivePlayer)
       .filter((player) => roundsPlayed.has(player.id))
       .map((player): LeaderboardRow => {
         const playerScores = scores.get(player.id) ?? [];

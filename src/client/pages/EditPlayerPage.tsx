@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getPlayer, updatePlayer } from '../api';
+import { deletePlayer, getPlayer, updatePlayer } from '../api';
+import { useCurrentPlayer } from '../context/CurrentPlayerContext';
 import { MEMBER_STATUSES, PLAYER_LEAGUES } from '../constants';
 import { Player } from '../types';
 
@@ -9,6 +10,10 @@ export default function EditPlayerPage() {
   const navigate = useNavigate();
   const [player, setPlayer] = useState<Player | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // Admins can't delete the golfer they're signed in as — that would lock
+  // them out mid-session.
+  const { currentPlayer } = useCurrentPlayer();
 
   useEffect(() => {
     if (!id) return;
@@ -38,6 +43,22 @@ export default function EditPlayerPage() {
       navigate('/players');
     } catch (error: any) {
       setError(error.response?.data?.message ?? 'Unable to save golfer.');
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!player) return;
+    const name = `${player.firstName} ${player.lastName}`;
+    if (!window.confirm(`Delete ${name}? They'll be removed from the roster and can't sign up for rounds. Past round results are kept.`)) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deletePlayer(player.id);
+      navigate('/players');
+    } catch (error: any) {
+      setDeleting(false);
+      setError(error.response?.data?.message ?? 'Unable to delete golfer.');
     }
   };
 
@@ -103,10 +124,15 @@ export default function EditPlayerPage() {
             ))}
           </select>
         </div>
-        <div>
+        <div className="form-actions">
           <button type="submit" className="button">
             Save Changes
           </button>
+          {player.id !== currentPlayer?.id && (
+            <button type="button" className="button danger" onClick={handleDelete} disabled={deleting}>
+              {deleting ? 'Deleting...' : 'Delete Golfer'}
+            </button>
+          )}
         </div>
       </form>
     </div>

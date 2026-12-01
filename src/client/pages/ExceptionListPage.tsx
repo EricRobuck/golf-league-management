@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addToExceptionList, getExceptionList, getPlayers, removeFromExceptionList } from '../api';
 import { ExceptionEntry, Player } from '../types';
-import { playerLabel } from '../utils/playerName';
+import { isActivePlayer, playerLabel } from '../utils/playerName';
 
 export default function ExceptionListPage() {
   const [players, setPlayers] = useState<Player[]>([]);
@@ -27,6 +27,7 @@ export default function ExceptionListPage() {
   const availablePlayers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return players
+      .filter(isActivePlayer)
       .filter((player) => !exceptionIds.has(player.id))
       .filter((player) => !query || playerLabel(player).toLowerCase().includes(query))
       .sort((a, b) => playerLabel(a).localeCompare(playerLabel(b)));
