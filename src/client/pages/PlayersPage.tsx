@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getPlayers, patchPlayer } from '../api';
+import { deletePlayer, getPlayers, patchPlayer } from '../api';
 import { MEMBER_STATUSES, PLAYER_LEAGUES } from '../constants';
 import { Player } from '../types';
 import { Link } from 'react-router-dom';
@@ -53,6 +53,7 @@ export default function PlayersPage() {
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [search, setSearch] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     getPlayers()
@@ -70,6 +71,31 @@ export default function PlayersPage() {
       setPlayers((current) => current.map((p) => (p.id === player.id ? updated : p)));
     } catch (_error) {
       setError('Unable to update admin status.');
+    }
+  };
+
+  const handleDelete = async (player: Player) => {
+    if (
+      !window.confirm(
+        `Delete ${playerLabel(player)}? They'll be removed from the roster and can't sign up for rounds. Past round results are kept.`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(player.id);
+    setError(null);
+    try {
+      await deletePlayer(player.id);
+      setPlayers((current) => current.filter((p) => p.id !== player.id));
+      setDirtyIds((current) => {
+        const next = new Set(current);
+        next.delete(player.id);
+        return next;
+      });
+    } catch (error: any) {
+      setError(error.response?.data?.message ?? 'Unable to delete golfer.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -292,14 +318,27 @@ export default function PlayersPage() {
                 )}
                 {isAdmin && (
                   <td>
-                    <Link
-                      className="button-icon secondary"
-                      title="Edit"
-                      to={`/players/edit/${player.id}`}
-                      style={{ width: '2.1rem', height: '2.1rem', fontSize: '0.95rem' }}
-                    >
-                      ✎
-                    </Link>
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <Link
+                        className="button-icon secondary"
+                        title="Edit"
+                        to={`/players/edit/${player.id}`}
+                        style={{ width: '2.1rem', height: '2.1rem', fontSize: '0.95rem' }}
+                      >
+                        ✎
+                      </Link>
+                      {player.id !== currentPlayer?.id && (
+                        <button
+                          className="button-icon button-icon-danger"
+                          title="Delete golfer"
+                          onClick={() => handleDelete(player)}
+                          disabled={deletingId === player.id}
+                          style={{ width: '2.1rem', height: '2.1rem', fontSize: '0.95rem' }}
+                        >
+                          🗑
+                        </button>
+                      )}
+                    </div>
                   </td>
                 )}
               </tr>
