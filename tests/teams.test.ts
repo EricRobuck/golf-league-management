@@ -96,6 +96,13 @@ describe('generateTeams', () => {
     expect(teams[2].players.map((p) => p.playerId)).toContain('player-5');
   });
 
+  it('places a player on a team beyond 3 (e.g. team 5 of a 20-golfer round)', () => {
+    const input = players(20).map((player, index) => (index === 4 ? { ...player, assignedTeam: 5 } : player));
+    const teams = generateTeams(input);
+    expect(teams).toHaveLength(5);
+    expect(teams[4].players.map((p) => p.playerId)).toContain('player-5');
+  });
+
   it('places multiple assigned players onto their requested teams when they fit', () => {
     const input = players(7).map((player, index) => {
       if (index === 1) return { ...player, assignedTeam: 1 as const };

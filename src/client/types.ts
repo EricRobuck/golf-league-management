@@ -22,7 +22,7 @@ export type Player = {
 export type SelectedPlayer = {
   playerId: string;
   selectionOrder: number;
-  assignedTeam?: 1 | 2 | 3;
+  assignedTeam?: number;
   frontScore?: number;
   backScore?: number;
   targetAdjusted?: boolean;

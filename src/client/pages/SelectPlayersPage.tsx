@@ -17,6 +17,16 @@ import { planLateEntry } from '../utils/lateEntry';
 
 const REFRESH_INTERVAL_MS = 12000;
 
+// Mirrors the server's team sizing (server/src/utils/teams.ts): enough
+// threesomes that the rest split into foursomes, with any leftover folded
+// into the last team.
+function teamCountFor(totalPlayers: number) {
+  if (totalPlayers < 3) return 0;
+  const remainder = totalPlayers % 4;
+  const threesomes = remainder === 1 ? (totalPlayers >= 9 ? 3 : 0) : remainder === 2 ? 2 : remainder === 3 ? 1 : 0;
+  return Math.max(1, threesomes + Math.floor((totalPlayers - threesomes * 3) / 4));
+}
+
 export default function SelectPlayersPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -56,6 +66,15 @@ export default function SelectPlayersPage() {
 
   const selectedPlayers = useMemo(() => leagueDay?.selectedPlayers ?? [], [leagueDay]);
   const canCreateRound = selectedPlayers.length >= 3;
+
+  // Offer every team the round will actually have (at least 1–3, so early
+  // picks are possible before everyone's signed up). A pick that ends up past
+  // the last team when the round is created just falls back to Random.
+  const teamOptions = useMemo(() => {
+    const highestPicked = Math.max(0, ...selectedPlayers.map((entry) => entry.assignedTeam ?? 0));
+    const count = Math.max(3, teamCountFor(selectedPlayers.length), highestPicked);
+    return Array.from({ length: count }, (_, i) => i + 1);
+  }, [selectedPlayers]);
 
   const addPlayer = async (playerId: string) => {
     if (!id || !leagueDay) return;
@@ -112,7 +131,7 @@ export default function SelectPlayersPage() {
 
   const changeAssignedTeam = async (playerId: string, value: string) => {
     if (!id || !leagueDay) return;
-    const assignedTeam = value === '' ? undefined : (Number(value) as 1 | 2 | 3);
+    const assignedTeam = value === '' ? undefined : Number(value);
     const updatedSelectedPlayers = leagueDay.selectedPlayers.map((entry) =>
       entry.playerId === playerId ? { ...entry, assignedTeam } : entry
     );
@@ -240,9 +259,11 @@ export default function SelectPlayersPage() {
                           onChange={(event) => changeAssignedTeam(entry.playerId, event.target.value)}
                         >
                           <option value="">Random</option>
-                          <option value="1">1</option>
-                          <option value="2">2</option>
-                          <option value="3">3</option>
+                          {teamOptions.map((teamNumber) => (
+                            <option key={teamNumber} value={teamNumber}>
+                              {teamNumber}
+                            </option>
+                          ))}
                         </select>
                         <button
                           className="button-icon button-icon-danger"

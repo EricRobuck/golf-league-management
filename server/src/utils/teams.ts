@@ -145,7 +145,7 @@ export function generateTeams(
   const slots: SelectedPlayer[][] = teamSizes.map(() => []);
   const lastSlotIndex = slots.length - 1;
 
-  // Players who requested a specific team (1, 2, or 3 — "Random" leaves
+  // Players who requested a specific team (any team number — "Random" leaves
   // assignedTeam unset) are seated there first. This is a deliberate choice,
   // so it overrides the "no repeat" rotation below even for someone who was
   // on that team last time. If the requested team number doesn't exist for
